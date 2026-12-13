@@ -1,7 +1,15 @@
 {
   "firestore": { "rules": "firestore.rules" },
-  "hosting": {
-    "public": ".",
-    "ignore": ["firebase.json", ".firebaserc", "firestore.rules", "**/.*", "**/node_modules/**"]
-  }
+  "hosting": [
+    {
+      "site": "coloring-village",
+      "public": ".",
+      "ignore": ["firebase.json", ".firebaserc", "firestore.rules", "**/.*", "**/node_modules/**"]
+    },
+    {
+      "site": "coloring-d5ab7",
+      "public": ".",
+      "ignore": ["firebase.json", ".firebaserc", "firestore.rules", "**/.*", "**/node_modules/**"]
+    }
+  ]
 }
