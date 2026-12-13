@@ -34,7 +34,7 @@ h1,h2,h3,.btn,.j{font-family:'Jua','Gowun Dodum',sans-serif;font-weight:400}
 <header class="top">
   <h1>색칠 마을</h1>
   <div class="prog" id="prog">★ 0 / 15</div>
-  <div class="who"><span id="who" class="chip">불러오는 중</span><button class="btn" id="loginBtn" hidden>구글로 로그인</button></div>
+  <div class="who"><span id="who" class="chip">불러오는 중</span><button class="btn" id="loginBtn" hidden>로그인</button></div>
 </header>
 
 <style>
@@ -134,6 +134,27 @@ footer{background:var(--navy);color:#c9d2ff;text-align:center;padding:0 16px 24p
 </style>
 <div id="sheet" class="ov" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
 <div id="yay" class="ov" hidden><div class="yay" role="dialog" aria-modal="true"></div></div>
+<style>
+.login{background:var(--card);color:var(--ink);border-radius:28px;padding:24px;width:min(420px,100%);position:relative}
+.login h2{margin:0 0 6px;font-size:32px;line-height:1.1;padding-right:48px}
+.login p{margin:0 0 14px;font-size:16px;color:var(--soft)}
+.login form{display:flex;flex-direction:column;gap:10px}
+.login form[hidden]{display:none}
+.login input{font:18px 'Gowun Dodum',sans-serif;padding:12px 16px;min-height:48px;border-radius:16px;border:2px solid light-dark(#d7def5,#3a4a8a);background:light-dark(#fff,#16204a);color:var(--ink)}
+.login input:focus{outline:none;border-color:var(--sun)}
+.login .btn{width:100%}
+.login .sent{font-size:18px;color:var(--ink);margin:6px 0 0}
+</style>
+<div id="login" class="ov" hidden><div class="login" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+  <button class="x" type="button" id="loginX" aria-label="닫기">✕</button>
+  <h2 class="j" id="loginTitle">이메일로 로그인</h2>
+  <p id="loginMsg"></p>
+  <form id="loginForm">
+    <input id="loginEmail" type="email" inputmode="email" autocomplete="email" required placeholder="예: me@example.com" aria-label="이메일">
+    <button class="btn" type="submit" id="loginGo">로그인 링크 받기</button>
+  </form>
+  <p class="sent" id="loginSent" hidden></p>
+</div></div>
 <div id="toast" role="status"></div>
 
 <style>
@@ -170,7 +191,7 @@ footer{background:var(--navy);color:#c9d2ff;text-align:center;padding:0 16px 24p
 {
 /* ▼ Firebase 설정: 콘솔의 프로젝트 설정 → 내 앱에서 복사해 붙여넣으세요.
    비워 두면 '체험 모드'로 동작하고, 이 브라우저에만 저장됩니다. */
-const FIREBASE_CONFIG = { apiKey: "", authDomain: "", projectId: "", appId: "" };
+const FIREBASE_CONFIG = { apiKey: "AIzaSyDFeRnK3ryqazZivtaz9OX5mtf5N_Pt3VI", authDomain: "coloring-d5ab7.firebaseapp.com", projectId: "coloring-d5ab7", appId: "1:450177450148:web:1f87df3e52f0ffe2c0a631" };
 const useFB = !!FIREBASE_CONFIG.apiKey;
 
 const $ = s => document.querySelector(s);
@@ -247,7 +268,43 @@ async function initFirebase(){
   const [A, Au, F] = await Promise.all([import(v+'firebase-app.js'), import(v+'firebase-auth.js'), import(v+'firebase-firestore.js')]);
   const app = A.initializeApp(FIREBASE_CONFIG);
   fb = {auth: Au.getAuth(app), db: F.getFirestore(app), Au, ...F};
-  Au.onAuthStateChanged(fb.auth, u => setUser(u ? {uid:u.uid, name:u.displayName || u.email || '친구', fire:true} : GUEST));
+  Au.onAuthStateChanged(fb.auth, u => setUser(u ? {uid:u.uid, name:u.displayName || (u.email||'').split('@')[0] || '친구', fire:true} : GUEST));
+  if (Au.isSignInWithEmailLink(fb.auth, location.href)){
+    const saved = LS.get('cv-login-email');
+    if (saved) await finishEmailLink(saved).catch(() => openLogin(true));
+    else openLogin(true);
+  }
+}
+/* ---------- 이메일 링크 로그인 (비밀번호 없음, 처음이면 자동 가입) ---------- */
+let loginConfirm = false;
+function openLogin(confirm){
+  loginConfirm = !!confirm;
+  $('#loginTitle').textContent = confirm ? '로그인 마무리' : '이메일로 로그인';
+  $('#loginMsg').textContent = confirm ? '링크를 받은 이메일 주소를 한 번 더 적어 주세요.' : '이메일을 적으면 로그인 링크를 보내 드려요. 비밀번호는 필요 없고, 처음이면 자동으로 가입돼요.';
+  $('#loginGo').textContent = confirm ? '로그인하기' : '로그인 링크 받기';
+  $('#loginForm').hidden = false; $('#loginSent').hidden = true; $('#loginGo').disabled = false;
+  $('#login').hidden = false;
+  setTimeout(() => $('#loginEmail').focus(), 50);
+}
+const cleanUrl = () => history.replaceState(null, '', location.origin + location.pathname);
+async function finishEmailLink(email){
+  try {
+    await fb.Au.signInWithEmailLink(fb.auth, email, location.href);
+  } catch(e){
+    if (e.code === 'auth/invalid-email'){ toast('링크를 받은 이메일과 달라요. 다시 적어 주세요.'); throw e; }
+    cleanUrl(); $('#login').hidden = true;
+    toast('링크가 만료되었거나 이미 사용됐어요. 다시 받아 주세요.');
+    return;
+  }
+  try { localStorage.removeItem('cv-login-email'); } catch(e){}
+  cleanUrl(); $('#login').hidden = true;
+  toast('로그인되었어요!');
+}
+async function sendLoginLink(email){
+  await fb.Au.sendSignInLinkToEmail(fb.auth, email, {url: location.origin + location.pathname, handleCodeInApp: true});
+  LS.set('cv-login-email', email);
+  $('#loginForm').hidden = true; $('#loginSent').hidden = false;
+  $('#loginSent').textContent = email + ' 로 로그인 링크를 보냈어요. 메일함(스팸함도)에서 링크를 눌러 주세요.';
 }
 async function setUser(u){
   await flush();
@@ -277,9 +334,9 @@ function renderAll(){
   const who = $('#who'), btn = $('#loginBtn');
   if (!useFB){ who.textContent = '체험 모드'; btn.hidden = true; }
   else if (user.fire){ who.textContent = user.name + ' 님'; btn.textContent = '로그아웃'; btn.hidden = false; }
-  else { who.textContent = '손님'; btn.textContent = '구글로 로그인'; btn.hidden = false; }
+  else { who.textContent = '손님'; btn.textContent = '로그인'; btn.hidden = false; }
   $('#mode').textContent = !useFB ? '체험 모드: 그림이 이 브라우저에만 저장돼요. Firebase 설정을 넣으면 계정별로 저장됩니다.'
-    : user.fire ? '로그인되어 있어요. 어느 기기에서든 이어서 칠할 수 있어요.' : '로그인하면 어느 기기에서든 이어서 칠할 수 있어요. 지금은 이 브라우저에만 저장돼요.';
+    : user.fire ? '로그인되어 있어요. 어느 기기에서든 이어서 칠할 수 있어요.' : '이메일로 로그인하면 어느 기기에서든 이어서 칠할 수 있어요. 지금은 이 브라우저에만 저장돼요.';
   const last = all().filter(a => a.status==='in_progress' && hasOps(a)).sort((a,b) => b.updatedAt-a.updatedAt)[0];
   const c = $('#cont');
   if (last){
@@ -448,10 +505,24 @@ $('#back').addEventListener('click', leave);
 $('#done').addEventListener('click', finish);
 $('#loginBtn').addEventListener('click', async () => {
   if (!fb) return;
-  try { if (user.fire) await fb.Au.signOut(fb.auth); else await fb.Au.signInWithPopup(fb.auth, new fb.Au.GoogleAuthProvider()); }
-  catch(e){ toast('로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.'); }
+  if (!user.fire){ openLogin(false); return; }
+  try { await fb.Au.signOut(fb.auth); toast('로그아웃했어요.'); }
+  catch(e){ toast('로그아웃하지 못했어요. 잠시 뒤 다시 시도해 주세요.'); }
 });
-document.addEventListener('keydown', e => { if (e.key==='Escape'){ $('#sheet').hidden = true; $('#yay').hidden = true; } });
+$('#loginX').addEventListener('click', () => { $('#login').hidden = true; });
+$('#login').addEventListener('click', e => { if (e.target.id === 'login') $('#login').hidden = true; });
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = $('#loginEmail').value.trim();
+  if (!email || !fb) return;
+  $('#loginGo').disabled = true;
+  try { if (loginConfirm) await finishEmailLink(email); else await sendLoginLink(email); }
+  catch(err){
+    if (!loginConfirm) toast(err.code === 'auth/invalid-email' ? '이메일 주소를 다시 확인해 주세요.' : err.code === 'auth/quota-exceeded' ? '오늘 보낼 수 있는 메일 수를 넘었어요. 내일 다시 시도해 주세요.' : '링크를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+  }
+  $('#loginGo').disabled = false;
+});
+document.addEventListener('keydown', e => { if (e.key==='Escape'){ $('#sheet').hidden = true; $('#yay').hidden = true; $('#login').hidden = true; } });
 window.addEventListener('pagehide', () => { flush(); });
 
 /* ---------- 시작: 도안 목록(manifest.json) 불러오기 ---------- */
